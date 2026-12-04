@@ -59,6 +59,21 @@ The build writes two files and round-trip-checks the encoding:
 luajit test/mocktest.lua ./
 ```
 
+## Releasing a new version
+
+1. Edit `src/*.lua`, then run `luajit test/mocktest.lua ./` and `luajit build.lua`.
+2. Commit and push.
+3. Tag the release, attaching the import string: `gh release create vX.Y.Z out/import.txt`.
+4. On https://wago.io/eBfTzykY6, use **Import new string**, set the same version and add a changelog.
+5. Verify the live copy:
+
+   ```sh
+   curl -sL "https://data.wago.io/api/raw/encoded?id=eBfTzykY6&version=X.Y.Z" -o live.txt
+   luajit tools/compare.lua out/import.txt live.txt
+   ```
+
+The aura `uid` is fixed in `build.lua`, so imports update an existing install instead of adding a copy.
+
 ## License
 
 MIT
