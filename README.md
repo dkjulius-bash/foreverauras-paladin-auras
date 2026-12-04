@@ -1,0 +1,56 @@
+# Paladin Auras (Raid) — ForeverAuras
+
+A [ForeverAuras](https://www.curseforge.com/wow/addons/foreverauras) aura for **WoW: Forever** that shows which paladins in your raid or party are running which aura:
+
+```
+[Devotion]      Athicuz, Gejladin, Snedur
+[Concentration] Kalindra
+[Retribution]   Crinqe
+[?]             Paladins whose aura can't be determined (grey)
+```
+
+One line per aura in use, with the aura's icon and the names sorted alphabetically. It is hidden when there are no paladins in your group. While the ForeverAuras options are open, a placeholder line is shown so you can position it.
+
+## Install
+
+Copy the string in [`out/import.txt`](out/import.txt), open ForeverAuras (`/fa`), click **Import** and paste. Or import it from Wago.
+
+## How it works
+
+- **Own aura:** for each paladin it looks for a paladin-aura buff on them that they cast themselves (`sourceUnit`).
+- **Shared aura type:** two paladins on the same aura type don't stack, so one of them only carries the other's buff. In that case the aura uses the last aura it saw that paladin cast (`UNIT_SPELLCAST_SUCCEEDED`).
+- **Combat and encounters:** while the client hides aura data from addons (`C_Secrets.ShouldAurasBeSecret()`), the aura stops scanning and keeps showing the last known state. It rescans as soon as the restriction lifts or combat ends. Aura swaps made mid-fight therefore show up after combat.
+- **Out of range or offline:** paladins out of visibility range or offline keep their last known aura.
+- **Auras covered:** Devotion, Retribution, Concentration, Shadow/Frost/Fire Resistance, Sanctity and Crusader. Names are resolved from spell IDs, so it works on non-English clients.
+
+## Build from source
+
+The aura's code lives in `src/`:
+
+| File | Purpose |
+| --- | --- |
+| `init.lua` | On Init action: aura list, scanning, cache, text building |
+| `trigger.lua` | Custom status trigger |
+| `text.lua` | `%c` custom text function |
+
+`build.lua` assembles the aura table and encodes it into a `!WA:2!` import string. It uses the LibSerialize and LibDeflate copies bundled with ForeverAuras.
+
+```sh
+luajit build.lua                                   # default Windows install path
+luajit build.lua "/path/to/Interface/AddOns/ForeverAuras/"
+```
+
+The build writes two files and round-trip-checks the encoding:
+
+- `out/import.txt` — the import string
+- `out/decoded.lua` — the decoded table, for review
+
+### ForeverAuras sandbox notes
+
+- `pcall` and `xpcall` are blocked in custom code. They silently return a no-op, so don't use them for error handling.
+- In combat, unit booleans (`UnitIsConnected`, `UnitIsVisible`, …) and aura fields can be secret values. Guard them with `issecretvalue` before testing them.
+- Unit events in custom triggers need a unit suffix (`UNIT_AURA:group`). A bare `UNIT_AURA` registers for no units.
+
+## License
+
+MIT
