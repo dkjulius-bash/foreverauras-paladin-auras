@@ -50,6 +50,14 @@ The build writes two files and round-trip-checks the encoding:
 - `pcall` and `xpcall` are blocked in custom code. They silently return a no-op, so don't use them for error handling.
 - In combat, unit booleans (`UnitIsConnected`, `UnitIsVisible`, …) and aura fields can be secret values. Guard them with `issecretvalue` before testing them.
 - Unit events in custom triggers need a unit suffix (`UNIT_AURA:group`). A bare `UNIT_AURA` registers for no units.
+- Even `v == nil` or `if v then` can error on a secret value. Check `issecretvalue` (and `issecrettable`) first, before anything else touches the value.
+- Instances can apply a per-unit **identity** restriction, independent of `ShouldAurasBeSecret()`. Under it, `UnitClass`, `UnitGUID` and `UnitName` can be secret, and `UnitIsUnit` returns a secret value or nothing. Check `C_Secrets.ShouldUnitIdentityBeSecret(unit)` and `C_Secrets.CanCompareUnitTokens(a, b)` before relying on them.
+
+`test/mocktest.lua` runs the aura code against a mock client in which secret values throw on any use:
+
+```sh
+luajit test/mocktest.lua ./
+```
 
 ## License
 
