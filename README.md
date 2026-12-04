@@ -13,7 +13,7 @@ One line per aura in use, with the aura's icon and the names sorted alphabetical
 
 ## Install
 
-Copy the string in [`out/import.txt`](out/import.txt), open ForeverAuras (`/fa`), click **Import** and paste. Or import it from Wago.
+Copy the string in [`out/import.txt`](out/import.txt), open ForeverAuras (`/fa`), click **Import** and paste. Or get it from Wago: https://wago.io/eBfTzykY6
 
 ## How it works
 
