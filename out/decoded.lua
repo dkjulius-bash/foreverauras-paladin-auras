@@ -54,12 +54,21 @@ end\
 \
 -- \"is aura source `src` this same unit?\" -> true / false / nil (unknown)\
 local function SameUnit(src, unit)\
+  if src == unit then return true end\
+  local r\
   local can = C_Secrets and C_Secrets.CanCompareUnitTokens\
+  local ok = true\
   if can then\
-    local ok = can(src, unit)\
-    if S(ok) or ok ~= true then return nil end\
+    ok = can(src, unit)\
+    if S(ok) or ok ~= true then ok = false end\
   end\
-  return B(UnitIsUnit(src, unit))\
+  if ok then r = B(UnitIsUnit(src, unit)) end\
+  if r ~= nil then return r end\
+  if not IdentityHidden(src) and not IdentityHidden(unit) then\
+    local a, b = Str(UnitGUID(src)), Str(UnitGUID(unit))\
+    if a and b then return a == b end\
+  end\
+  return nil\
 end\
 \
 -- true while the client hides aura/unit data from addons (combat, encounters)\
@@ -215,7 +224,7 @@ function aura_env.ScanUnit(unit)\
           elseif same == nil and src then\
             sawSecret = true -- can't attribute this buff; don't overwrite cache from it\
           else\
-            foreign[idx] = true\
+            foreign[idx] = true -- different unit (same == false) or no source\
           end\
         end\
       end\
@@ -229,12 +238,17 @@ function aura_env.ScanUnit(unit)\
     return -- keep last known\
   else\
     local last = aura_env.lastCast[guid]\
-    if last and foreign[last] then\
-      entry.auraIdx, entry.src = last, \"cast\"\
-    elseif last then\
+    if last then\
       entry.auraIdx, entry.src = last, \"cast\"\
     else\
-      entry.auraIdx, entry.src = nil, nil\
+      -- same aura type doesn't stack: the weaker paladin only carries the other's buff\
+      local only, count = nil, 0\
+      for idx in pairs(foreign) do only, count = idx, count + 1 end\
+      if count == 1 then\
+        entry.auraIdx, entry.src = only, \"shared\"\
+      else\
+        entry.auraIdx, entry.src = nil, nil\
+      end\
     end\
   end\
 end\
@@ -318,6 +332,23 @@ function aura_env.BuildText()\
   end\
   aura_env.text = table.concat(lines, \"\\n\")\
   return any\
+end\
+\
+aura_env.lastRetry = 0\
+\
+-- re-scan while some paladin is unresolved (e.g. was out of range when the group formed)\
+function aura_env.RetryUnresolved()\
+  local now = Num(GetTime()) or 0\
+  if now - aura_env.lastRetry < 2 then return end\
+  aura_env.lastRetry = now\
+  if aura_env.Restricted() then return end\
+  for _, entry in pairs(aura_env.cache) do\
+    if entry.auraIdx == nil then\
+      aura_env.FullScan()\
+      aura_env.shown = aura_env.BuildText()\
+      return\
+    end\
+  end\
 end",
         ["do_custom"] = true,
       },
@@ -354,7 +385,7 @@ end",
     },
     ["config"] = {
     },
-    ["customText"] = "function() return aura_env.text or \"\" end",
+    ["customText"] = "function() if aura_env.RetryUnresolved then aura_env.RetryUnresolved() end return aura_env.text or \"\" end",
     ["customTextUpdate"] = "update",
     ["customTextUpdateThrottle"] = 0.25,
     ["displayText"] = "%c",
