@@ -123,8 +123,6 @@ for i, a in ipairs(aura_env.AURAS) do\
   aura_env.byName[a.name] = aura_env.byName[a.name] or i\
 end\
 \
-local QUESTION = \"Interface\\\\Icons\\\\INV_Misc_QuestionMark\"\
-\
 function aura_env.Units()\
   local i, mode, n = 0, \"solo\", 0\
   if IsInRaid() then\
@@ -306,16 +304,15 @@ function aura_env.OnCast(unit, spellID)\
   entry.auraIdx, entry.src = idx, \"cast\"\
 end\
 \
+-- only paladins whose aura was detected are listed; undetected ones are left out (no \"?\" line).\
+-- returns true when at least one aura line exists, so the display hides when nothing is detected.\
 function aura_env.BuildText()\
-  local byIdx, unknown, any = {}, {}, false\
+  local byIdx = {}\
   for _, entry in pairs(aura_env.cache) do\
-    any = true\
     if entry.auraIdx then\
       local t = byIdx[entry.auraIdx]\
       if not t then t = {}; byIdx[entry.auraIdx] = t end\
       t[#t + 1] = entry.name\
-    else\
-      unknown[#unknown + 1] = entry.name\
     end\
   end\
   local lines = {}\
@@ -323,15 +320,13 @@ function aura_env.BuildText()\
     local t = byIdx[i]\
     if t then\
       table.sort(t)\
-      lines[#lines + 1] = \"|T\" .. (aura_env.icons[i] or QUESTION) .. \":16:16:0:0:64:64:4:60:4:60|t \" .. table.concat(t, \", \")\
+      local icon = aura_env.icons[i]\
+      local label = icon and (\"|T\" .. icon .. \":16:16:0:0:64:64:4:60:4:60|t \") or (aura_env.names[i] .. \": \")\
+      lines[#lines + 1] = label .. table.concat(t, \", \")\
     end\
   end\
-  if #unknown > 0 then\
-    table.sort(unknown)\
-    lines[#lines + 1] = \"|T\" .. QUESTION .. \":16:16:0:0:64:64:4:60:4:60|t |cff9d9d9d\" .. table.concat(unknown, \", \") .. \"|r\"\
-  end\
   aura_env.text = table.concat(lines, \"\\n\")\
-  return any\
+  return #lines > 0\
 end\
 \
 aura_env.lastRetry = 0\

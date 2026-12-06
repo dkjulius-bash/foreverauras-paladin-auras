@@ -6,10 +6,9 @@ A [ForeverAuras](https://www.curseforge.com/wow/addons/foreverauras) aura for **
 [Devotion]      Athicuz, Gejladin, Snedur
 [Concentration] Kalindra
 [Retribution]   Crinqe
-[?]             Paladins whose aura can't be determined (grey)
 ```
 
-One line per aura in use, with the aura's icon and the names sorted alphabetically. It is hidden when there are no paladins in your group. While the ForeverAuras options are open, a placeholder line is shown so you can position it.
+One line per aura in use, with the aura's icon and the names sorted alphabetically. Only paladins whose aura was detected are listed; a paladin whose aura can't be determined is left out until it can be. It is hidden when no paladin aura is detected in your group. While the ForeverAuras options are open, a placeholder line is shown so you can position it.
 
 ## Install
 
@@ -20,7 +19,7 @@ Copy the string in [`out/import.txt`](out/import.txt), open ForeverAuras (`/fa`)
 - **Own aura:** for each paladin it looks for a paladin-aura buff on them that they cast themselves (`sourceUnit`).
 - **Shared aura type:** two paladins on the same aura type don't stack, so one of them only carries the other's buff. In that case the aura uses the last aura it saw that paladin cast (`UNIT_SPELLCAST_SUCCEEDED`); if no cast was seen, it falls back to the single other-paladin aura they carry (shown under that aura type).
 - **Combat and encounters:** while the client hides aura data from addons (`C_Secrets.ShouldAurasBeSecret()`), the aura stops scanning and keeps showing the last known state. It rescans as soon as the restriction lifts or combat ends. Aura swaps made mid-fight therefore show up after combat.
-- **Out of range or offline:** paladins out of visibility range or offline keep their last known aura. Paladins still unresolved (shown on the grey `?` line) are rechecked every 2 s.
+- **Out of range or offline:** paladins out of visibility range or offline keep their last known aura. Paladins still unresolved are left off the list and rechecked every 2 s.
 - **Auras covered:** Devotion, Retribution, Concentration, Shadow/Frost/Fire Resistance, Sanctity and Crusader. Names are resolved from spell IDs, so it works on non-English clients.
 
 ## Build from source

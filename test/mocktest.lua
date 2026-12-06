@@ -113,7 +113,7 @@ do
   check("(b) shared src", e.src == "shared")
   check("(b) no lastCast written", aura_env.lastCast["A"] == nil)
   aura_env.BuildText()
-  check("(b) not on grey line", not aura_env.text:find("|cff9d9d9d", 1, true))
+  check("(b) listed", lineFor("Alleth") ~= nil)
 end
 -- (c) two different foreign auras -> unknown
 do
@@ -121,7 +121,8 @@ do
           party1 = pal("A", "Alleth", { { name = "Devotion Aura", icon = 3, src = "player" }, { name = "Retribution Aura", icon = 1, src = "party2" } }) })
   local e = aura_env.cache["A"]
   check("(c) ambiguous stays unknown", e.auraIdx == nil)
-  check("(c) on grey line", aura_env.text:find("|cff9d9d9d", 1, true) ~= nil)
+  check("(c) undetected left out", lineFor("Alleth") == nil and not plain():find("?", 1, true))
+  check("(c) detected-nothing hides", aura_env.BuildText() == (lineFor("Me") ~= nil))
 end
 -- (d) not visible first, then visible; throttled retry
 do
@@ -130,7 +131,7 @@ do
   aura_env = {}
   assert(loadstring(read("src/init.lua")))()
   aura_env.FullScan(); aura_env.BuildText()
-  check("(d) unresolved initially", aura_env.cache["A"].auraIdx == nil and aura_env.text:find("|cff9d9d9d", 1, true) ~= nil)
+  check("(d) unresolved initially, not listed", aura_env.cache["A"].auraIdx == nil and lineFor("Alleth") == nil)
   party.party1.auras = { { name = "Concentration Aura", icon = 2, src = "party1" } }
   visible.party1 = true
   now = 101; aura_env.RetryUnresolved()          -- first call: lastRetry=0 so it fires
