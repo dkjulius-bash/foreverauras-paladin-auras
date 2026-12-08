@@ -102,6 +102,7 @@ aura_env.byName = {}\
 aura_env.cache = {}\
 aura_env.lastCast = {}\
 aura_env.text = \"\"\
+-- aura_env.myGroup: the player's own raid subgroup, set by FullScan\
 \
 local function SpellNameIcon(id)\
   if C_Spell and C_Spell.GetSpellInfo then\
@@ -169,6 +170,15 @@ local function UnitGuidName(unit)\
   return guid, name\
 end\
 \
+-- raid subgroup (party number 1-8) of a raid unit token; nil outside a raid or when unknown\
+local function UnitSubgroup(unit)\
+  if not IsInRaid() or not GetRaidRosterInfo then return nil end\
+  local n = type(unit) == \"string\" and tonumber(unit:match(\"^raid(%d+)$\"))\
+  if not n then return nil end\
+  local _, _, sub = GetRaidRosterInfo(n)\
+  return Num(sub)\
+end\
+\
 function aura_env.ScanUnit(unit)\
   -- identity hidden: we can't tell who this is or whose buffs are whose; keep the cache as-is\
   if IdentityHidden(unit) then return end\
@@ -183,6 +193,7 @@ function aura_env.ScanUnit(unit)\
   elseif name then\
     entry.name = name\
   end\
+  local g = UnitSubgroup(unit); if g then entry.group = g end\
 \
   if B(UnitIsConnected(unit)) ~= true or B(UnitIsVisible(unit)) ~= true then return end\
 \
@@ -239,7 +250,7 @@ function aura_env.ScanUnit(unit)\
     if last then\
       entry.auraIdx, entry.src = last, \"cast\"\
     else\
-      -- same aura type doesn't stack: the weaker paladin only carries the other's buff\
+      -- auras are party-wide and the same aura type doesn't stack: a paladin carrying exactly one other paladin's aura (necessarily a party member's) is assumed to run that type too\
       local only, count = nil, 0\
       for idx in pairs(foreign) do only, count = idx, count + 1 end\
       if count == 1 then\
@@ -258,11 +269,17 @@ function aura_env.FullScan()\
   for unit in aura_env.Units() do\
     if IdentityHidden(unit) then\
       anyHidden = true\
-    elseif IsPaladin(unit) then\
-      local guid = UnitGuidName(unit)\
-      if guid then\
-        present[guid] = true\
-        units[#units + 1] = unit\
+    else\
+      if IsInRaid() and SameUnit(unit, \"player\") == true then\
+        local g = UnitSubgroup(unit)\
+        if g then aura_env.myGroup = g end\
+      end\
+      if IsPaladin(unit) then\
+        local guid = UnitGuidName(unit)\
+        if guid then\
+          present[guid] = true\
+          units[#units + 1] = unit\
+        end\
       end\
     end\
   end\
@@ -301,12 +318,58 @@ function aura_env.OnCast(unit, spellID)\
     entry = { name = pname }\
     aura_env.cache[guid] = entry\
   end\
+  local g = UnitSubgroup(unit); if g then entry.group = g end\
   entry.auraIdx, entry.src = idx, \"cast\"\
+end\
+\
+local function AuraLabel(i)\
+  local icon = aura_env.icons[i]\
+  return icon and (\"|T\" .. icon .. \":16:16:0:0:64:64:4:60:4:60|t \") or (aura_env.names[i] .. \": \")\
 end\
 \
 -- only paladins whose aura was detected are listed; undetected ones are left out (no \"?\" line).\
 -- returns true when at least one aura line exists, so the display hides when nothing is detected.\
+-- in a raid: one line per party (auras are party-wide); otherwise one line per aura.\
 function aura_env.BuildText()\
+  local lines = {}\
+  if IsInRaid() then\
+    local byGroup, groups = {}, {}\
+    for _, entry in pairs(aura_env.cache) do\
+      if entry.auraIdx then\
+        local g = entry.group or 0\
+        local byIdx = byGroup[g]\
+        if not byIdx then\
+          byIdx = {}; byGroup[g] = byIdx\
+          groups[#groups + 1] = g\
+        end\
+        local t = byIdx[entry.auraIdx]\
+        if not t then t = {}; byIdx[entry.auraIdx] = t end\
+        t[#t + 1] = entry.name\
+      end\
+    end\
+    -- ascending group number, unknown (0) last\
+    table.sort(groups, function(a, b)\
+      if a == 0 then return false end\
+      if b == 0 then return true end\
+      return a < b\
+    end)\
+    for _, g in ipairs(groups) do\
+      local byIdx = byGroup[g]\
+      local segs = {}\
+      for i = 1, #aura_env.AURAS do\
+        local t = byIdx[i]\
+        if t then\
+          table.sort(t)\
+          segs[#segs + 1] = AuraLabel(i) .. table.concat(t, \", \")\
+        end\
+      end\
+      local colour = (g ~= 0 and g == aura_env.myGroup) and \"|cffffd100\" or \"|cffaaaaaa\"\
+      local tag = g == 0 and \"G?\" or (\"G\" .. g)\
+      lines[#lines + 1] = colour .. tag .. \"|r \" .. table.concat(segs, \"  \")\
+    end\
+    aura_env.text = table.concat(lines, \"\\n\")\
+    return #lines > 0\
+  end\
   local byIdx = {}\
   for _, entry in pairs(aura_env.cache) do\
     if entry.auraIdx then\
@@ -315,14 +378,11 @@ function aura_env.BuildText()\
       t[#t + 1] = entry.name\
     end\
   end\
-  local lines = {}\
   for i = 1, #aura_env.AURAS do\
     local t = byIdx[i]\
     if t then\
       table.sort(t)\
-      local icon = aura_env.icons[i]\
-      local label = icon and (\"|T\" .. icon .. \":16:16:0:0:64:64:4:60:4:60|t \") or (aura_env.names[i] .. \": \")\
-      lines[#lines + 1] = label .. table.concat(t, \", \")\
+      lines[#lines + 1] = AuraLabel(i) .. table.concat(t, \", \")\
     end\
   end\
   aura_env.text = table.concat(lines, \"\\n\")\

@@ -1,14 +1,21 @@
 # Paladin Auras (Raid) — ForeverAuras
 
-A [ForeverAuras](https://www.curseforge.com/wow/addons/foreverauras) aura for **WoW: Forever** that shows which paladins in your raid or party are running which aura:
+A [ForeverAuras](https://www.curseforge.com/wow/addons/foreverauras) aura for **WoW: Forever** that shows which paladins in your raid or party are running which aura. In Forever a paladin aura only reaches the paladin's own party, so in a raid the list is grouped by party:
 
 ```
-[Devotion]      Athicuz, Gejladin, Snedur
+G1 [Devotion] Crinqe
+G2 [Devotion] Athicuz, Snedur  [Concentration] Kalindra
+G4 [Retribution] Gejladin
+```
+
+In a 5-man party there is one line per aura:
+
+```
+[Devotion]      Athicuz, Snedur
 [Concentration] Kalindra
-[Retribution]   Crinqe
 ```
 
-One line per aura in use, with the aura's icon and the names sorted alphabetically. Only paladins whose aura was detected are listed; a paladin whose aura can't be determined is left out until it can be. It is hidden when no paladin aura is detected in your group. While the ForeverAuras options are open, a placeholder line is shown so you can position it.
+Each aura is shown with its icon and the names sorted alphabetically; in a raid your own party's label is gold and the others grey. Only paladins whose aura was detected are listed; a paladin whose aura can't be determined is left out until it can be. It is hidden when no paladin aura is detected in your group. While the ForeverAuras options are open, a placeholder line is shown so you can position it.
 
 ## Install
 
@@ -16,8 +23,9 @@ Copy the string in [`out/import.txt`](out/import.txt), open ForeverAuras (`/fa`)
 
 ## How it works
 
+- **Party-only auras:** in Forever a paladin aura reaches the paladin's own party, not the whole raid. Devotion, Retribution, Concentration and Sanctity are party area auras in the client data (build 1.60.1), and a combat log of a 10-player raid showed each paladin's Devotion Aura landing only on their own party. In a raid the display therefore lists the paladins per party (`G1`, `G2`, …), read from `GetRaidRosterInfo`; a paladin whose party can't be read is listed under `G?`. The client data marks the Shadow, Frost and Fire Resistance auras as raid-wide. That is not verified in play, and they are listed under the caster's party like the others.
 - **Own aura:** for each paladin it looks for a paladin-aura buff on them that they cast themselves (`sourceUnit`).
-- **Shared aura type:** two paladins on the same aura type don't stack, so one of them only carries the other's buff. In that case the aura uses the last aura it saw that paladin cast (`UNIT_SPELLCAST_SUCCEEDED`); if no cast was seen, it falls back to the single other-paladin aura they carry (shown under that aura type).
+- **Shared aura type:** two paladins in the same party on the same aura type don't stack, so one of them only carries the other's buff. In that case the aura uses the last aura it saw that paladin cast (`UNIT_SPELLCAST_SUCCEEDED`); if no cast was seen, it falls back to the single other-paladin aura they carry (shown under that aura type).
 - **Combat and encounters:** while the client hides aura data from addons (`C_Secrets.ShouldAurasBeSecret()`), the aura stops scanning and keeps showing the last known state. It rescans as soon as the restriction lifts or combat ends. Aura swaps made mid-fight therefore show up after combat.
 - **Out of range or offline:** paladins out of visibility range or offline keep their last known aura. Paladins still unresolved are left off the list and rechecked every 2 s.
 - **Auras covered:** Devotion, Retribution, Concentration, Shadow/Frost/Fire Resistance, Sanctity and Crusader. Names are resolved from spell IDs, so it works on non-English clients.

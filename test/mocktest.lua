@@ -19,6 +19,10 @@ local function S(v) if MODE == "identity" then return secret() end return v end
 IsInRaid = function() return true end
 IsInGroup = function() return true end
 GetNumGroupMembers = function() return 5 end
+GetRaidRosterInfo = function(n)
+  local sub = n <= 2 and 1 or 2
+  return "raid" .. n, 0, S(sub)
+end
 UnitExists = function(u) return roster[u] ~= nil end
 UnitClass = function(u) return "x", S(roster[u].class) end
 UnitGUID = function(u) return S(roster[u].guid) end
@@ -73,7 +77,7 @@ IsInGroup = function() return true end
 GetTime = function() return now end
 UnitExists = function(u) return party[u] ~= nil end
 UnitClass = function(u) return "x", party[u].class end
-UnitGUID = function(u) return party[u].guid end
+UnitGUID = function(u) return party[u] and party[u].guid end
 UnitName = function(u) return party[u].name end
 UnitIsVisible = function(u) return visible[u] ~= false end
 UnitIsUnit = function(a, b) return a == b end
@@ -142,6 +146,99 @@ do
   check("(d) no rescan within 2s", aura_env.cache["A"].auraIdx == nil)
   now = 103.5; aura_env.RetryUnresolved()
   check("(d) rescan after >=2s", aura_env.cache["A"].auraIdx ~= nil)
+end
+
+-- (e) raid path: per-party lines. raid units raid1..raidN; `raidPlayer` says which one is "player"
+local raidMode, raidPlayer, raidN = false, "raid1", 0
+local function resolve(u) if u == "player" then u = raidPlayer end; return party[u] end
+do
+  local partyExists, partyClass, partyGUID, partyName = UnitExists, UnitClass, UnitGUID, UnitName
+  local partyIsUnit, partyAuras = UnitIsUnit, C_UnitAuras.GetAuraDataByIndex
+  local partyInRaid, partyNum = IsInRaid, GetNumGroupMembers
+  IsInRaid = function() if raidMode then return true end return partyInRaid() end
+  GetNumGroupMembers = function() if raidMode then return raidN end return partyNum() end
+  GetRaidRosterInfo = function(n)
+    local p = party["raid" .. n]; if not p then return nil end
+    return p.name, 0, p.subSecret and secret() or p.sub
+  end
+  UnitExists = function(u) if raidMode then return resolve(u) ~= nil end return partyExists(u) end
+  UnitClass = function(u) if raidMode then return "x", resolve(u).class end return partyClass(u) end
+  UnitGUID = function(u) if raidMode then return resolve(u).guid end return partyGUID(u) end
+  UnitName = function(u) if raidMode then return resolve(u).name end return partyName(u) end
+  UnitIsUnit = function(a, b)
+    if raidMode then
+      local x, y = resolve(a), resolve(b)
+      return x ~= nil and x == y
+    end
+    return partyIsUnit(a, b)
+  end
+  C_UnitAuras.GetAuraDataByIndex = function(u, i)
+    if not raidMode then return partyAuras(u, i) end
+    local a = resolve(u).auras[i]; if not a then return nil end
+    return { name = a.name, icon = a.icon, sourceUnit = a.src }
+  end
+end
+local RET = { name = "Retribution Aura", icon = 1 }
+local CON = { name = "Concentration Aura", icon = 2 }
+-- list of { name, sub, aura, subSecret }; unit i = raid<i>; own aura buff sourced from the paladin itself
+local function raid(list, player)
+  local p = {}
+  for i, e in ipairs(list) do
+    local u = "raid" .. i
+    local auras = e.aura and { { name = e.aura.name, icon = e.aura.icon, src = u } } or {}
+    p[u] = { guid = "R" .. i, name = e.name, class = e.class or "PALADIN", auras = auras, sub = e.sub, subSecret = e.subSecret }
+  end
+  raidMode, raidPlayer, raidN = true, player or "raid1", #list
+  fresh(p)
+end
+local function lines() local t = {}; for l in plain():gmatch("[^\n]+") do t[#t + 1] = l end; return t end
+local function noColour(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+-- e1: same aura, different subgroups
+do
+  raid({ { name = "Crinqe", sub = 1, aura = DEV }, { name = "Athicuz", sub = 2, aura = DEV } })
+  local l = lines()
+  check("(e1) two lines", #l == 2)
+  check("(e1) G1 first with Crinqe", l[1] and noColour(l[1]) == "G1 Crinqe")
+  check("(e1) G2 second with Athicuz", l[2] and noColour(l[2]) == "G2 Athicuz")
+end
+-- e2: same subgroup, different auras -> one line, AURAS order, two-space separators
+do
+  raid({ { name = "Kalindra", sub = 3, aura = CON }, { name = "Gejladin", sub = 3, aura = RET }, { name = "Snedur", sub = 3, aura = DEV } })
+  local l = lines()
+  check("(e2) single line", #l == 1)
+  check("(e2) AURAS order, two-space separated", l[1] and noColour(l[1]) == "G3 Snedur  Gejladin  Kalindra")
+end
+-- e3: own subgroup gold, others grey
+do
+  raid({ { name = "Crinqe", sub = 1, aura = DEV }, { name = "Athicuz", sub = 2, aura = DEV } }, "raid2")
+  check("(e3) myGroup detected", aura_env.myGroup == 2)
+  local l = lines()
+  check("(e3) other group grey", l[1] and l[1]:find("|cffaaaaaaG1|r", 1, true) == 1)
+  check("(e3) own group gold", l[2] and l[2]:find("|cffffd100G2|r", 1, true) == 1)
+end
+-- e4: secret subgroup -> G? line, last
+do
+  raid({ { name = "Crinqe", sub = 1, aura = DEV }, { name = "Mystery", subSecret = true, aura = RET }, { name = "Athicuz", sub = 2, aura = DEV } })
+  local l = lines()
+  check("(e4) three lines", #l == 3)
+  check("(e4) G? is last and holds the paladin", l[3] and noColour(l[3]) == "G? Mystery")
+end
+-- e5: subgroup move picked up by FullScan
+do
+  raid({ { name = "Crinqe", sub = 1, aura = DEV }, { name = "Athicuz", sub = 2, aura = DEV } })
+  party.raid1.sub = 4
+  aura_env.FullScan(); aura_env.BuildText()
+  local l = lines()
+  check("(e5) moved to G4", l[2] and noColour(l[2]) == "G4 Crinqe" and noColour(l[1]) == "G2 Athicuz")
+end
+-- e6: party path has no group labels
+do
+  raidMode = false
+  fresh({ player = pal("P", "Me", { { name = "Devotion Aura", icon = 3, src = "player" } }),
+          party1 = pal("A", "Alleth", { { name = "Concentration Aura", icon = 2, src = "party1" } }) })
+  check("(e6) party text has lines", plain() ~= "")
+  check("(e6) no G<n> label in party path", not plain():find("G%d") and not plain():find("G?", 1, true))
 end
 if failed > 0 then print(failed .. " scenario check(s) FAILED"); os.exit(1) end
 print("all scenario checks passed")
